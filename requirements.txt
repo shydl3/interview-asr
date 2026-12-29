@@ -1,0 +1,5 @@
+sherpa-onnx==2.0.4
+fastapi==0.128.8
+uvicorn[standard]==0.39.0
+numpy>=1.26,<3
+sounddevice==0.5.6

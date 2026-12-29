@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面试记录 · 实时转写</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>面试记录</h1>
+        <span id="statusPill" class="pill idle"><i></i><span id="statusText">未开始</span></span>
+      </div>
+      <div class="top-actions">
+        <span id="timer" class="timer">00:00</span>
+        <button id="exportBtn" class="ghost" type="button">导出</button>
+        <button id="clearBtn" class="ghost" type="button">清空</button>
+      </div>
+    </header>
+
+    <section class="source-bar" aria-label="声音来源">
+      <div class="source-item" data-source="system">
+        <div class="src-row">
+          <label class="source-toggle">
+            <input type="checkbox" id="sysEnabled" checked>
+            <span class="dot"></span>系统音频
+          </label>
+          <select id="sysMode" title="系统音频的采集方式">
+            <option value="browser">共享系统音频</option>
+            <option value="device">输入设备（BlackHole 等）</option>
+          </select>
+          <select id="sysDevice" hidden title="选择系统音频输入设备"></select>
+          <span class="level" title="音量"><i></i></span>
+        </div>
+        <div class="src-row pick-row" id="pickRow">
+          <button id="pickSystemBtn" class="pick-btn" type="button">选择音频</button>
+          <span id="systemPicked" class="picked">尚未选择要共享的声音</span>
+        </div>
+      </div>
+
+      <div class="source-item" data-source="mic">
+        <div class="src-row">
+          <label class="source-toggle">
+            <input type="checkbox" id="micEnabled" checked>
+            <span class="dot"></span>麦克风
+          </label>
+          <select id="micDevice" title="选择麦克风"><option value="">系统默认麦克风</option></select>
+          <span class="level" title="音量"><i></i></span>
+        </div>
+      </div>
+    </section>
+
+    <div class="options-bar">
+      <label class="opt">
+        <input type="checkbox" id="duckMic" checked>
+        自动避让：系统音频出声时暂不采集麦克风（防止外放声音被麦克风重复识别）
+      </label>
+    </div>
+
+    <main id="chat" class="chat">
+      <div id="emptyHint" class="empty-hint">
+        <div class="empty-icon">🎙</div>
+        <p>先点上方「选择音频」选出面试软件的声音（不用系统音频就直接用麦克风），再点下方「开启识别」，对话会像聊天一样实时出现在这里。</p>
+        <p class="sub">浏览器采集音频时选择窗口会显示为“共享屏幕/窗口”：这是 Chrome 的限制，页面只使用声音，不显示、不处理画面。<br>建议戴耳机；若外放，页面会在系统音频说话时自动暂停麦克风，避免重复识别。</p>
+      </div>
+      <div id="messages" class="messages"></div>
+      <div id="liveZone" class="live-zone"></div>
+    </main>
+
+    <div id="banner" class="banner" hidden>
+      <span id="bannerText"></span>
+      <button id="bannerClose" type="button" aria-label="关闭">×</button>
+    </div>
+
+    <footer class="controls">
+      <button id="toggleBtn" class="primary" type="button">开启识别</button>
+      <p class="hint">「停止识别」只是暂停并封存当前句子；已选的声音来源会保留，再点开启即可继续，不用重新选择。</p>
+    </footer>
+  </div>
+
+  <video id="shareVideo" muted playsinline hidden></video>
+  <script src="/static/app.js"></script>
+</body>
+</html>
