@@ -59,14 +59,32 @@
       </label>
     </div>
 
-    <main id="chat" class="chat">
-      <div id="emptyHint" class="empty-hint">
-        <div class="empty-icon">🎙</div>
-        <p>先点上方「选择音频」选出面试软件的声音（不用系统音频就直接用麦克风），再点下方「开启识别」，对话会像聊天一样实时出现在这里。</p>
-        <p class="sub">浏览器采集音频时选择窗口会显示为“共享屏幕/窗口”：这是 Chrome 的限制，页面只使用声音，不显示、不处理画面。<br>建议戴耳机；若外放，页面会在系统音频说话时自动暂停麦克风，避免重复识别。</p>
-      </div>
-      <div id="messages" class="messages"></div>
-      <div id="liveZone" class="live-zone"></div>
+    <main class="workspace">
+      <section id="chat" class="chat" aria-label="对话记录">
+        <div id="emptyHint" class="empty-hint">
+          <div class="empty-icon">🎙</div>
+          <p>先点上方「选择音频」选出面试软件的声音（不用系统音频就直接用麦克风），再点下方「开启识别」，对话会像聊天一样实时出现在这里。</p>
+          <p class="sub">浏览器采集音频时选择窗口会显示为“共享屏幕/窗口”：这是 Chrome 的限制，页面只使用声音，不显示、不处理画面。<br>建议戴耳机；若外放，页面会在系统音频说话时自动暂停麦克风，避免重复识别。</p>
+        </div>
+        <div id="messages" class="messages"></div>
+        <div id="liveZone" class="live-zone"></div>
+      </section>
+
+      <aside id="kbPanel" class="kb-panel" aria-label="知识库">
+        <div class="kb-head">
+          <h2>知识库</h2>
+          <label class="kb-upload-btn">
+            上传 .txt
+            <input id="kbFile" type="file" accept=".txt,text/plain" multiple hidden>
+          </label>
+        </div>
+        <div id="kbFiles" class="kb-files"></div>
+        <div id="kbResultsHead" class="kb-results-head" hidden>
+          <span id="kbQueryLabel" class="kb-query-label"></span>
+          <button id="kbClearResults" class="kb-link" type="button">清除</button>
+        </div>
+        <div id="kbResults" class="kb-results"></div>
+      </aside>
     </main>
 
     <div id="banner" class="banner" hidden>

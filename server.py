@@ -7,17 +7,19 @@ import time
 from contextlib import asynccontextmanager
 
 import numpy as np
-from fastapi import FastAPI, WebSocket
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import asr_engine
+import kb as kb_mod
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB_DIR = os.path.join(ROOT, "web")
 
 engine = None
 engine_error = ""
+kb = kb_mod.KnowledgeBase()
 
 
 @asynccontextmanager
@@ -87,6 +89,52 @@ async def api_devices():
         return {"devices": devices}
     except Exception as e:  # noqa: BLE001
         return {"devices": [], "message": str(e)}
+
+
+# ---------------- 本地知识库 ----------------
+@app.get("/api/kb")
+async def api_kb():
+    return await asyncio.to_thread(kb.stats)
+
+
+@app.post("/api/kb/upload")
+async def api_kb_upload(request: Request, name: str = ""):
+    raw = await request.body()
+    if not raw:
+        return JSONResponse({"error": "文件为空"}, status_code=400)
+    if len(raw) > kb_mod.MAX_FILE_BYTES:
+        return JSONResponse({"error": "文件超过 5MB 限制"}, status_code=400)
+    try:
+        meta = await asyncio.to_thread(kb.add_file, name, raw)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    stats = await asyncio.to_thread(kb.stats)
+    stats["added"] = meta
+    return stats
+
+
+@app.delete("/api/kb/file")
+async def api_kb_delete(name: str = ""):
+    try:
+        removed = await asyncio.to_thread(kb.remove_file, name)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    stats = await asyncio.to_thread(kb.stats)
+    stats["removed"] = removed
+    return stats
+
+
+@app.post("/api/kb/search")
+async def api_kb_search(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:  # noqa: BLE001
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    query = str(payload.get("query") or "")
+    top_k = payload.get("k", 4)
+    return await asyncio.to_thread(kb.search, query, top_k)
 
 
 # ---------------- 浏览器采集的音频 ----------------

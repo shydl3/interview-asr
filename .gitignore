@@ -7,6 +7,9 @@ __pycache__/
 models/
 *.part
 
+# 本地知识库上传的资料
+data/
+
 # 系统 / 编辑器
 .DS_Store
 *.log

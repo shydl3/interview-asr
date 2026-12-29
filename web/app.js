@@ -35,6 +35,12 @@
     bannerClose: $("#bannerClose"),
     toggleBtn: $("#toggleBtn"),
     shareVideo: $("#shareVideo"),
+    kbFile: $("#kbFile"),
+    kbFiles: $("#kbFiles"),
+    kbResultsHead: $("#kbResultsHead"),
+    kbQueryLabel: $("#kbQueryLabel"),
+    kbClearResults: $("#kbClearResults"),
+    kbResults: $("#kbResults"),
   };
 
   const state = {
@@ -52,6 +58,7 @@
     sysLastActive: 0,
     prefMicDevice: "",
     prefSysDeviceName: "",
+    kbFiles: [],
   };
 
   let bannerTimer = null;
@@ -183,6 +190,18 @@
     }
 
     el.append(meta, bubble);
+
+    if (!partial && source === "system") {
+      const actions = document.createElement("div");
+      actions.className = "msg-actions";
+      const ask = document.createElement("button");
+      ask.type = "button";
+      ask.className = "kb-ask";
+      ask.textContent = "查知识库";
+      ask.addEventListener("click", () => searchKBFor(text, ask));
+      actions.appendChild(ask);
+      el.appendChild(actions);
+    }
     return el;
   }
 
@@ -905,6 +924,214 @@
     }
   }
 
+  // ---------- 知识库 ----------
+  function renderKBFiles() {
+    els.kbFiles.textContent = "";
+    if (!state.kbFiles.length) {
+      const d = document.createElement("div");
+      d.className = "kb-files-empty";
+      d.textContent = "还没有资料，点击右上角「上传 .txt」添加笔记。";
+      els.kbFiles.appendChild(d);
+      return;
+    }
+    for (const f of state.kbFiles) {
+      const row = document.createElement("div");
+      row.className = "kb-file";
+      const name = document.createElement("span");
+      name.className = "kb-file-name";
+      name.textContent = f.name;
+      name.title = f.name;
+      const meta = document.createElement("span");
+      meta.className = "kb-file-meta";
+      meta.textContent = `${f.chunks} 段`;
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "kb-file-del";
+      del.textContent = "×";
+      del.title = "从知识库移除";
+      del.addEventListener("click", () => deleteKB(f.name));
+      row.append(name, meta, del);
+      els.kbFiles.appendChild(row);
+    }
+  }
+
+  async function loadKB() {
+    try {
+      const res = await fetch("/api/kb");
+      if (!res.ok) throw new Error("bad status");
+      const data = await res.json();
+      state.kbFiles = data.files || [];
+      renderKBFiles();
+    } catch (_) {
+      els.kbFiles.textContent = "";
+      const d = document.createElement("div");
+      d.className = "kb-error";
+      d.textContent = "知识库服务不可用：请重启服务（./stop.sh 后再 ./start.sh）。";
+      els.kbFiles.appendChild(d);
+    }
+  }
+
+  async function uploadKB(fileList) {
+    const files = [...fileList];
+    for (const f of files) {
+      if (!/\.txt$/i.test(f.name)) {
+        showBanner(`只支持 .txt 文件：${f.name}`, true);
+        continue;
+      }
+      try {
+        const res = await fetch(`/api/kb/upload?name=${encodeURIComponent(f.name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain" },
+          body: f,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showBanner(`上传失败（${f.name}）：${data.error || res.status}`, true);
+          continue;
+        }
+        state.kbFiles = data.files || [];
+        renderKBFiles();
+        showBanner(`已加入知识库：${f.name}（${data.added ? data.added.chunks : "?"} 段）`, false);
+      } catch (_) {
+        showBanner(`上传失败：${f.name}（请确认服务仍在运行）`, true);
+      }
+    }
+    els.kbFile.value = "";
+  }
+
+  async function deleteKB(name) {
+    if (!confirm(`从知识库移除「${name}」？`)) return;
+    try {
+      const res = await fetch(`/api/kb/file?name=${encodeURIComponent(name)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showBanner(`删除失败：${data.error || name}`, true);
+        return;
+      }
+      state.kbFiles = data.files || [];
+      renderKBFiles();
+    } catch (_) {
+      showBanner("删除失败，请确认服务仍在运行。", true);
+    }
+  }
+
+  function resetKBResults() {
+    els.kbResultsHead.hidden = true;
+    els.kbQueryLabel.textContent = "";
+    els.kbResults.textContent = "";
+    const d = document.createElement("div");
+    d.className = "kb-empty";
+    d.textContent = "上传 .txt 笔记后，点击面试官消息下方的「查知识库」即可在此显示匹配内容。";
+    els.kbResults.appendChild(d);
+  }
+
+  function appendHighlighted(container, text, terms) {
+    const clean = [...new Set((terms || []).filter((t) => typeof t === "string" && t.length >= 2))]
+      .sort((a, b) => b.length - a.length);
+    if (!clean.length) {
+      container.textContent = text;
+      return;
+    }
+    const alts = clean.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    const re = new RegExp(alts, "gi");
+    let last = 0;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      if (!m[0].length) {
+        re.lastIndex++;
+        continue;
+      }
+      if (m.index > last) {
+        container.appendChild(document.createTextNode(text.slice(last, m.index)));
+      }
+      const mark = document.createElement("mark");
+      mark.textContent = m[0];
+      container.appendChild(mark);
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) {
+      container.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
+  function renderKBResults(data) {
+    els.kbResults.textContent = "";
+    const keywords = data.keywords || [];
+    const results = data.results || [];
+    els.kbResultsHead.hidden = false;
+    els.kbQueryLabel.textContent = keywords.length
+      ? `关键词：${keywords.join("、")}`
+      : "未提取到关键词";
+    els.kbQueryLabel.title = els.kbQueryLabel.textContent;
+
+    if (!results.length) {
+      const d = document.createElement("div");
+      d.className = "kb-empty";
+      d.textContent = state.kbFiles.length
+        ? "知识库里没有找到匹配的内容。"
+        : "知识库还是空的，先点右上角「上传 .txt」添加资料。";
+      els.kbResults.appendChild(d);
+      return;
+    }
+
+    for (const r of results) {
+      const card = document.createElement("div");
+      card.className = "kb-card";
+      const meta = document.createElement("div");
+      meta.className = "kb-card-meta";
+      meta.textContent = `${r.file} · 第 ${r.index} 段`;
+      const body = document.createElement("div");
+      body.className = "kb-card-text";
+      appendHighlighted(
+        body,
+        r.text,
+        r.matched && r.matched.length ? r.matched : keywords
+      );
+      card.append(meta, body);
+      els.kbResults.appendChild(card);
+    }
+    els.kbResults.scrollTop = 0;
+  }
+
+  async function searchKBFor(query, btn) {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "检索中…";
+    }
+    els.kbResultsHead.hidden = false;
+    els.kbQueryLabel.textContent = "检索中…";
+    els.kbResults.textContent = "";
+    const loading = document.createElement("div");
+    loading.className = "kb-empty";
+    loading.textContent = "正在检索…";
+    els.kbResults.appendChild(loading);
+
+    try {
+      const res = await fetch("/api/kb/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query, k: 4 }),
+      });
+      if (!res.ok) throw new Error("bad status");
+      const data = await res.json();
+      renderKBResults(data);
+    } catch (_) {
+      els.kbQueryLabel.textContent = "检索失败";
+      els.kbResults.textContent = "";
+      const d = document.createElement("div");
+      d.className = "kb-empty";
+      d.textContent = "检索失败：请确认服务已用最新代码重启（./stop.sh 后再 ./start.sh）。";
+      els.kbResults.appendChild(d);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "查知识库";
+      }
+    }
+  }
+
   // ---------- 事件绑定 ----------
   function bindUI() {
     els.toggleBtn.addEventListener("click", () => {
@@ -954,6 +1181,11 @@
       savePrefs();
     });
 
+    els.kbFile.addEventListener("change", () => {
+      if (els.kbFile.files && els.kbFile.files.length) uploadKB(els.kbFile.files);
+    });
+    els.kbClearResults.addEventListener("click", resetKBResults);
+
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
       navigator.mediaDevices.addEventListener("devicechange", refreshMicDevices);
     }
@@ -969,6 +1201,8 @@
     updateButton();
     refreshMicDevices();
     if (els.sysMode.value === "device") refreshSysDevices();
+    resetKBResults();
+    loadKB();
     fetchStatus();
   }
 
